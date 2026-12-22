@@ -1,0 +1,9 @@
+{
+  "name": "learn-assistant-admin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": { "start": "node server.mjs" },
+  "optionalDependencies": { "@anthropic-ai/sdk": "*" }
+}
