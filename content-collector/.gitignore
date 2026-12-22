@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.local/android-node.json
+.local/ios-node.json
+.local/*.log
+.local/*screen*.png
+.local/collector.sqlite-wal
+.local/collector.sqlite-shm
+.local/evidence/

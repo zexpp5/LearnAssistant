@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>内容采集器</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">采</div>
+        <div>
+          <strong>内容采集器</strong>
+          <span>LOCAL COLLECTOR</span>
+        </div>
+      </div>
+      <nav class="nav" aria-label="主导航">
+        <button class="nav-item active" data-page="devices">
+          <span class="nav-icon">▣</span>
+          采集设备
+        </button>
+        <button class="nav-item" data-page="records">
+          <span class="nav-icon">≡</span>
+          采集清单
+        </button>
+      </nav>
+      <div class="sidebar-footer">
+        <span id="server-status" class="status">检查中</span>
+        <p>本地工作台</p>
+      </div>
+    </aside>
+
+    <main class="content">
+      <section class="page active" data-page-content="devices">
+        <header class="page-header">
+          <div>
+            <p class="eyebrow">DEVICE</p>
+            <h1>采集设备</h1>
+            <p class="muted">连接和管理用于采集内容的手机。</p>
+          </div>
+          <button id="create-node" class="secondary">创建设备凭据</button>
+        </header>
+
+        <section class="panel">
+          <div id="nodes" class="node-list"></div>
+          <div id="node-token" class="token-box hidden"></div>
+          <div id="device-message" class="message"></div>
+        </section>
+
+        <section class="panel help-panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">ANDROID</p>
+              <h2>手机接入</h2>
+            </div>
+          </div>
+          <p>先在手机打开开发者选项和 USB 调试，并在手机上确认这台 Mac 的授权。</p>
+          <pre>python3 -m pip install -r phone/requirements.txt
+adb devices -l
+node scripts/create-node-token.mjs --name 采集手机 --output .local/android-node.json
+python3 scripts/local_android.py --serial auto --token-file .local/android-node.json --auto-start</pre>
+          <p class="help-note">不加 <code>--auto-start</code> 时，可以在采集清单页手动点击任务的“开始”。</p>
+        </section>
+      </section>
+
+      <section class="page" data-page-content="records">
+        <header class="page-header">
+          <div>
+            <p class="eyebrow">COLLECTIONS</p>
+            <h1>采集清单</h1>
+            <p class="muted">创建采集任务，查看任务状态和已采集内容。</p>
+          </div>
+        </header>
+
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">NEW TASK</p>
+              <h2>创建采集任务</h2>
+            </div>
+          </div>
+          <form id="task-form" class="task-form">
+            <label>采集类型
+              <select name="kind">
+                <option value="topic">关键词</option>
+                <option value="author">博主</option>
+              </select>
+            </label>
+            <label>关键词或昵称
+              <input name="query" required placeholder="例如：AI教学">
+            </label>
+            <label class="author-only">平台账号 ID
+              <input name="author_id" placeholder="博主任务需要填写">
+            </label>
+            <fieldset>
+              <legend>平台</legend>
+              <label><input type="checkbox" name="platforms" value="xhs" checked> 小红书</label>
+              <label><input type="checkbox" name="platforms" value="douyin"> 抖音</label>
+              <label><input type="checkbox" name="platforms" value="kuaishou"> 快手</label>
+            </fieldset>
+            <label>每个平台条数
+              <input name="limit" type="number" min="1" max="30" value="30">
+            </label>
+            <label>发布时间范围
+              <select name="within">
+                <option value="7">近 7 天</option>
+                <option value="30">近 30 天</option>
+                <option value="180" selected>近 180 天</option>
+                <option value="0">不限</option>
+              </select>
+            </label>
+            <button type="submit">加入待采集</button>
+          </form>
+          <div id="task-message" class="message"></div>
+        </section>
+
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">TASKS</p>
+              <h2>任务列表</h2>
+            </div>
+          </div>
+          <div id="jobs"></div>
+          <div id="jobs-pagination" class="pagination"></div>
+        </section>
+
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">DATA</p>
+              <h2>数据列表</h2>
+            </div>
+            <div class="toolbar">
+              <input id="record-search" placeholder="搜索关键词、标题或作者">
+              <select id="record-platform">
+                <option value="">全部平台</option>
+                <option value="xhs">小红书</option>
+                <option value="douyin">抖音</option>
+                <option value="kuaishou">快手</option>
+              </select>
+              <button id="refresh-records" class="secondary">刷新</button>
+            </div>
+          </div>
+          <div id="records"></div>
+          <div id="records-pagination" class="pagination"></div>
+        </section>
+      </section>
+    </main>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>
