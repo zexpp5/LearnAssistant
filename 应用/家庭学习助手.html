@@ -165,6 +165,7 @@ ul.plain { list-style: none; margin: 0; padding: 0; display: flex; flex-directio
 .tile .ico { width: 46px; height: 46px; border-radius: 15px; background: var(--t); color: var(--on-color); display: flex; align-items: center; justify-content: center; margin-bottom: 4px; }
 .tile strong { font-size: 18px; line-height: 1.3; }
 .tile .small { color: var(--t-t); font-weight: 700; }
+.tile.blue { --t: var(--blue); --t-t: var(--blue-t); --t-s: var(--blue-s); }
 .tile.rose { --t: var(--rose); --t-t: var(--rose-t); --t-s: var(--rose-s); }
 .tile.orange { --t: var(--orange); --t-t: var(--orange-t); --t-s: var(--orange-s); }
 .tile.green { --t: var(--green); --t-t: var(--green-t); --t-s: var(--green-s); }
@@ -176,6 +177,9 @@ ul.plain { list-style: none; margin: 0; padding: 0; display: flex; flex-directio
 .week .now { font-weight: 700; color: var(--ink); }
 
 @media (max-width: 480px) { .badge { display: none; } h1 { font-size: 22px; } }
+.filter-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(120px, 160px); gap:10px; align-items:end; }
+select.plain-input { min-height:44px; }
+@media (max-width: 480px) { .filter-grid { grid-template-columns:1fr; } }
 </style>
 
 <div id="app"><p class="muted">正在打开…</p></div>
@@ -208,7 +212,9 @@ var S = {
   db: null, dbChecked: false, sample: null, sampleChecked: false, canImages: false, imgTypes: 'image/jpeg,image/png,image/webp', outside: false,
   mistakes: [], dictations: [], loaded: false, confirmDel: null,
   cap: null, prac: null, dict: null,
-  nb: { subject: '全部', status: 'open' }, rep: { subject: '全部', busy: false, text: '', error: '' }
+  nb: { subject: '全部', status: 'open', cause: '全部', q: '', selected: {} },
+  review: { subject: '全部', q: '' },
+  rep: { subject: '全部', busy: false, text: '', error: '' }
 };
 function freshCap() { return { subject: KIDS[S.child].subjects[0], file: null, url: '', text: '', busy: false, items: null, note: '', error: '', ctl: null }; }
 function freshDict() { return { phase: 'setup', subject: '语文', text: '', words: [], idx: 0, playing: false, token: 0, show: false, slow: true, gap: 8, wrong: {}, busy: false, error: '', ctl: null, checkNote: '' }; }
@@ -221,6 +227,7 @@ function h(tag, attrs) {
     var v = attrs[k];
     if (v == null || v === false) continue;
     if (k === 'class') el.className = v;
+    else if (k === 'selected') el.selected = !!v;
     else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v);
     else if (k === 'value') el.value = v;
     else if (k === 'disabled' || k === 'checked' || k === 'hidden') el[k] = true;
@@ -265,12 +272,90 @@ function go(tab) { S.tab = tab; S.flash = ''; S.confirmDel = null; S.showMenu = 
 function myMistakes() { return S.mistakes.filter(function (m) { return m.child === S.child; }); }
 
 /* ---------- 数据 ---------- */
+var DAY = 86400000;
+function normalizeMistake(m) {
+  var created = m.createdAt || Date.now();
+  var legacyStatus = m.status || (m.mastered ? 'mastered' : 'active');
+  var stage = Number.isInteger(m.reviewStage) ? m.reviewStage : (m.mastered ? 3 : 0);
+  var next = Object.prototype.hasOwnProperty.call(m, 'nextReviewAt') ? m.nextReviewAt : (legacyStatus === 'active' ? created + 3 * DAY : null);
+  return Object.assign({
+    status: legacyStatus,
+    reviewStage: stage,
+    consecutiveCorrect: Number.isInteger(m.consecutiveCorrect) ? m.consecutiveCorrect : (m.mastered ? 3 : 0),
+    nextReviewAt: next,
+    reviewHistory: Array.isArray(m.reviewHistory) ? m.reviewHistory : [],
+    pendingAt: m.pendingAt || null,
+    confirmedAt: m.confirmedAt || null,
+    sourceImage: m.sourceImage || '',
+    sourceName: m.sourceName || ''
+  }, m);
+}
+function isPending(m) { return m.status === 'pending'; }
+function isMastered(m) { return m.mastered === true || m.status === 'mastered'; }
+function isActive(m) { return !isPending(m) && !isMastered(m); }
+function isDue(m, now) { return isActive(m) && m.nextReviewAt && m.nextReviewAt <= (now || Date.now()); }
+function dueText(m) {
+  if (isMastered(m)) return '已掌握';
+  if (isPending(m)) return '待核对';
+  if (!m.nextReviewAt) return '待安排复习';
+  var diff = Math.ceil((m.nextReviewAt - Date.now()) / DAY);
+  if (diff <= 0) return '今天复习';
+  return diff === 1 ? '明天复习' : diff + '天后复习';
+}
+function reviewDays(stage) { return stage <= 0 ? 3 : stage === 1 ? 7 : stage === 2 ? 15 : 30; }
+function normalizeList(list) { return list.map(normalizeMistake); }
 function sortByTime(a) { return a.sort(function (x, y) { return (y.createdAt || 0) - (x.createdAt || 0); }); }
-function liveRender() { if (S.tab === 'today' || S.tab === 'notebook' || S.tab === 'report') render(); }
+function liveRender() { if (['today', 'pending', 'review', 'notebook', 'report'].indexOf(S.tab) >= 0) render(); }
+function readFileData(file) {
+  return new Promise(function (resolve) {
+    if (!file || file.size > 500000) { resolve(''); return; }
+    var reader = new FileReader();
+    reader.onload = function () { resolve(typeof reader.result === 'string' ? reader.result : ''); };
+    reader.onerror = function () { resolve(''); };
+    reader.readAsDataURL(file);
+  });
+}
+function escapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+  });
+}
+function printWorksheet(items) {
+  if (!items.length) return;
+  var win = window.open('', '_blank');
+  if (!win) { S.flash = '浏览器拦截了打印窗口，请允许弹出窗口后再试。'; render(); return; }
+  var questions = items.map(function (m, i) {
+    return '<section class="question"><div class="number">' + (i + 1) + '</div><div><div class="meta">' + escapeHtml(m.subject) + ' · ' + escapeHtml(m.knowledge || '未分类') + '</div><div class="q">' + escapeHtml(m.question) + '</div><div class="answer-space"></div></div></section>';
+  }).join('');
+  var answers = items.map(function (m, i) {
+    return '<div class="answer"><b>' + (i + 1) + '.</b> ' + escapeHtml(m.correctAnswer || '未填写') + '　<span>' + escapeHtml(m.causeNote || '') + '</span></div>';
+  }).join('');
+  win.document.write('<!doctype html><html><head><meta charset="utf-8"><title>错题重做卷</title><style>@page{size:A4;margin:16mm}body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#111}h1{font-size:22px;margin:0 0 6px}.sub{color:#555;font-size:12px;margin-bottom:18px}.question{display:grid;grid-template-columns:28px 1fr;gap:10px;margin:0 0 22px;break-inside:avoid}.number{width:26px;height:26px;border-radius:50%;background:#2456d6;color:#fff;text-align:center;line-height:26px;font-weight:700}.meta{font-size:12px;color:#666;margin-bottom:5px}.q{font-size:16px;line-height:1.7;white-space:pre-wrap}.answer-space{height:72px;border-bottom:1px solid #bbb;margin-top:8px}.answer-page{page-break-before:always}.answer{font-size:14px;line-height:2.2}.answer span{color:#666;font-size:12px}</style></head><body><h1>错题重做卷</h1><div class="sub">' + escapeHtml(kidName()) + ' · ' + new Date().toLocaleDateString('zh-CN') + ' · 共 ' + items.length + ' 题</div>' + questions + '<div class="answer-page"><h1>答案与复盘提示</h1>' + answers + '</div></body></html>');
+  win.document.close();
+  win.focus();
+  setTimeout(function () { win.print(); }, 350);
+}
+function reviewPatch(m, ok, score, mode) {
+  var now = Date.now();
+  var history = Array.isArray(m.reviewHistory) ? m.reviewHistory.slice(-19) : [];
+  history.push({ at: now, ok: !!ok, score: score || '', mode: mode || 'review' });
+  var consecutive = ok ? (m.consecutiveCorrect || 0) + 1 : 0;
+  var stage = ok ? Math.min(3, (m.reviewStage || 0) + 1) : 0;
+  var mastered = consecutive >= 3;
+  var patch = {
+    status: mastered ? 'mastered' : 'active', mastered: mastered, masteredAt: mastered ? now : null,
+    reviewStage: stage, consecutiveCorrect: consecutive,
+    nextReviewAt: mastered ? null : now + reviewDays(stage) * DAY,
+    lastPracticeAt: now, lastScore: score || '', reviewHistory: history
+  };
+  return patchMistake(m.id, patch).then(function () { Object.assign(m, patch); return patch; });
+}
+
+
 function subscribe() {
   var db = S.db;
   db.collection('mistakes').onSnapshot(function (snap) {
-    S.mistakes = sortByTime(snap.docs.map(function (d) { var o = Object.assign({}, d.data()); o.id = d.id; return o; }));
+    S.mistakes = sortByTime(normalizeList(snap.docs.map(function (d) { var o = Object.assign({}, d.data()); o.id = d.id; return o; })));
     S.loaded = true; liveRender();
   }, function () { S.db = null; render(); });
   db.collection('dictations').onSnapshot(function (snap) {
@@ -304,8 +389,8 @@ function removeMistake(id) {
 
 /* ---------- 顶部和左侧导航 ---------- */
 var STAR = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9 6.6 19.8l1.1-6.1L3.2 9.4l6.1-.8z"></path></svg>';
-var NAV = [['today', '今日', 'today', 'blue'], ['capture', '拍错题', 'camera', 'blue'], ['notebook', '错题本', 'book', 'rose'],
-  ['dictation', '听写', 'sound', 'orange'], ['oral', '口算', 'calc', 'green'], ['report', '周报', 'chart', 'violet']];
+var NAV = [['today', '今日', 'today', 'blue'], ['pending', '待核对', 'camera', 'blue'], ['review', '复习', 'book', 'rose'], ['notebook', '错题库', 'book', 'rose'],
+  ['capture', '拍错题', 'camera', 'blue'], ['dictation', '听写', 'sound', 'orange'], ['oral', '口算', 'calc', 'green'], ['report', '周报', 'chart', 'violet']];
 function curNav() { return S.tab === 'practice' ? (S.prac && S.prac.mode === 'oral' ? 'oral' : 'notebook') : S.tab; }
 function navInfo() { var c = curNav(); return NAV.filter(function (n) { return n[0] === c; })[0] || NAV[0]; }
 function avatar(id) { return h('span', { class: 'avatar' + (id === 'g1' ? ' k2' : ''), 'aria-hidden': 'true' }, (S.names[id] || '孩').slice(0, 1)); }
@@ -316,7 +401,9 @@ function switchChild(id) {
     if (S.prac && S.prac.ctl) S.prac.ctl.abort();
     if (S.cap && S.cap.ctl) S.cap.ctl.abort();
     S.child = id; lsSet('child', id); S.cap = freshCap(); S.dict = freshDict(); S.prac = null; S.flash = '';
-    S.nb.subject = '全部'; S.rep = { subject: '全部', busy: false, text: '', error: '' };
+    S.nb = { subject: '全部', status: 'open', cause: '全部', q: '', selected: {} };
+    S.review = { subject: '全部', q: '' };
+    S.rep = { subject: '全部', busy: false, text: '', error: '' };
     if (S.tab === 'practice') S.tab = 'today';
   }
   render();
@@ -393,55 +480,39 @@ function tile(mod, ic, title, sub, fn) {
     h('span', { class: 'ico', 'aria-hidden': 'true' }, icon(ic, 24)), h('strong', null, title), h('span', { class: 'small' }, sub));
 }
 function todayView() {
-  var ms = myMistakes(), open = ms.filter(function (m) { return !m.mastered; });
+  var ms = myMistakes(), pending = ms.filter(isPending), open = ms.filter(isActive), due = ms.filter(function (m) { return isDue(m); });
   var lastD = S.dictations.find(function (d) { return d.child === S.child && d.wrong && d.wrong.length; });
   var wd = weekDays(), days = wd.on.filter(Boolean).length, kids = [];
 
   kids.push(h('section', { class: 'hero' },
-    h('h2', null, S.names[S.child] + '，今天练 15 分钟'),
-    h('p', null, open.length ? '错题本里还有 ' + open.length + ' 道没掌握。先拍下今天的错题，再练几道。' : '拍下今天做错的题，看看哪里需要多练。'),
-    h('button', { type: 'button', class: 'btn', onclick: function () { go('capture'); } }, icon('camera', 22), '拍今天的错题')));
+    h('h2', null, S.names[S.child] + '，今天完成一轮错题复习'),
+    h('p', null, pending.length ? '有 ' + pending.length + ' 道错题等你核对，另有 ' + due.length + ' 道到了复习时间。' : due.length ? '今天有 ' + due.length + ' 道错题需要复习，先做原题，再决定是否出变式题。' : '拍下今天做错的题，核对后会自动进入复习队列。'),
+    h('button', { type: 'button', class: 'btn', onclick: function () { go(pending.length ? 'pending' : 'capture'); } }, icon('camera', 22), pending.length ? '去核对错题' : '拍今天的错题')));
 
   kids.push(h('div', { class: 'tiles' },
-    tile('rose', 'book', '错题本', open.length ? open.length + ' 道没掌握' : '还没有错题', function () { go('notebook'); }),
+    tile('blue', 'camera', '待核对', pending.length ? pending.length + ' 道等处理' : '没有待处理', function () { go('pending'); }),
+    tile('rose', 'book', '今日复习', due.length ? due.length + ' 道已到期' : '今天没有到期题', function () { go('review'); }),
     tile('orange', 'sound', '听写', lastD ? '上次错了 ' + lastD.wrong.length + ' 个' : '手机读，孩子写', function () { go('dictation'); }),
-    tile('green', 'calc', '口算', '20 题，约 5 分钟', function () { startOral(); }),
     tile('violet', 'chart', '周报', '看哪里最弱', function () { go('report'); })));
 
   kids.push(h('section', { class: 'card' },
     h('div', { class: 'row' }, h('h2', { class: 'grow' }, '这周坚持了 ' + days + ' 天'), h('span', { class: 'muted small' }, '练过的日子会点亮')),
     h('div', { class: 'week' }, ['一', '二', '三', '四', '五', '六', '日'].map(function (n, i) {
-      var box = h('i', null);
-      if (wd.on[i]) box.innerHTML = STAR;
+      var box = h('i', null); if (wd.on[i]) box.innerHTML = STAR;
       return h('div', { class: (wd.on[i] ? 'on ' : '') + (i === wd.today ? 'now' : '') }, box, '周' + n);
     }))));
 
   var tasks = [];
-  open.slice(0, 3).forEach(function (m) {
-    tasks.push(h('li', { class: 'row nowrap' },
-      h('div', { class: 'grow' },
-        h('div', { class: 'row' }, tag(m.subject, SUBJ_CLASS[m.subject]), h('strong', null, m.knowledge || '错题')),
-        h('p', { class: 'muted small pre' }, str(m.question, 60))),
-      h('button', { type: 'button', class: 'btn', disabled: !S.sample, onclick: function () { startPractice(m, 'today'); } }, '练一练')));
+  pending.slice(0, 3).forEach(function (m) {
+    tasks.push(h('li', { class: 'row nowrap' }, h('div', { class: 'grow' }, h('div', { class: 'row' }, tag(m.subject, SUBJ_CLASS[m.subject]), tag('待核对')), h('p', { class: 'muted small pre' }, str(m.question, 70))), h('button', { type: 'button', class: 'btn', onclick: function () { go('pending'); } }, '去核对')));
   });
-  if (lastD) tasks.push(h('li', { class: 'row nowrap' },
-    h('div', { class: 'grow' }, h('strong', null, '上次听写写错的'), h('p', { class: 'muted small' }, lastD.wrong.slice(0, 12).join('、'))),
-    h('button', { type: 'button', class: 'btn', onclick: function () {
-      S.dict = freshDict(); S.dict.subject = lastD.subject || '语文'; S.dict.text = lastD.wrong.join(' '); go('dictation');
-    } }, '再听写')));
+  due.slice(0, 3).forEach(function (m) {
+    tasks.push(h('li', { class: 'row nowrap' }, h('div', { class: 'grow' }, h('div', { class: 'row' }, tag(m.subject, SUBJ_CLASS[m.subject]), tag('今天复习', 't-cn')), h('p', { class: 'muted small pre' }, str(m.question, 70))), h('button', { type: 'button', class: 'btn', onclick: function () { startOriginalPractice(m, 'today'); } }, '重做原题')));
+  });
+  if (lastD) tasks.push(h('li', { class: 'row nowrap' }, h('div', { class: 'grow' }, h('strong', null, '上次听写写错的'), h('p', { class: 'muted small' }, lastD.wrong.slice(0, 12).join('、'))), h('button', { type: 'button', class: 'btn', onclick: function () { S.dict = freshDict(); S.dict.subject = lastD.subject || '语文'; S.dict.text = lastD.wrong.join(' '); go('dictation'); } }, '再听写')));
 
-  if (tasks.length) {
-    kids.push(h('section', { class: 'card' },
-      h('div', { class: 'row' }, h('h2', { class: 'grow' }, '今天练什么'), open.length > 3 ? h('span', { class: 'muted small' }, '还有 ' + (open.length - 3) + ' 道在错题本') : null),
-      h('ul', { class: 'plain divide' }, tasks)));
-  } else {
-    kids.push(h('section', { class: 'card' },
-      h('h2', null, S.loaded || !S.db ? '第一次用，按这三步来' : '正在读取记录…'),
-      h('ol', { class: 'steps' },
-        h('li', null, '孩子写完作业后，点“拍今天的错题”，拍下做错的题。'),
-        h('li', null, '看一眼错因和讲解步骤，确认后保存到错题本。'),
-        h('li', null, '点“练一练”，孩子在纸上做 5 道针对性的题，大约 10 分钟。'))));
-  }
+  if (tasks.length) kids.push(h('section', { class: 'card' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, '今天处理什么')), h('ul', { class: 'plain divide' }, tasks)));
+  else kids.push(h('section', { class: 'card' }, h('h2', null, '今天可以这样开始'), h('ol', { class: 'steps' }, h('li', null, '孩子写完作业后，拍下做错的题。'), h('li', null, '在待核对里确认错因和知识点。'), h('li', null, '到了复习时间，先重做原题，再记录结果。'))));
   return kids;
 }
 
@@ -479,15 +550,19 @@ function saveItems() {
   var c = S.cap, picked = c.items.filter(function (it) { return it.include && it.question.trim(); });
   if (!picked.length) { c.error = '请至少勾选一道题，并且题目不能为空。'; render(); return; }
   var now = Date.now();
-  Promise.all(picked.map(function (it, i) {
-    return addDoc('mistakes', 'mistakes', { child: S.child, subject: c.subject, question: it.question.trim(), childAnswer: it.childAnswer.trim(),
-      correctAnswer: it.correctAnswer.trim(), cause: it.cause, causeNote: it.causeNote.trim(), knowledge: it.knowledge.trim() || '未分类',
-      steps: it.steps, createdAt: now + i, mastered: false, practiceCount: 0 });
-  })).then(function () {
+  readFileData(c.file).then(function (sourceImage) {
+    return Promise.all(picked.map(function (it, i) {
+      return addDoc('mistakes', 'mistakes', normalizeMistake({ child: S.child, subject: c.subject, question: it.question.trim(), childAnswer: it.childAnswer.trim(),
+        correctAnswer: it.correctAnswer.trim(), cause: it.cause, causeNote: it.causeNote.trim(), knowledge: it.knowledge.trim() || '未分类',
+        steps: it.steps, createdAt: now + i, status: 'pending', pendingAt: now + i, mastered: false, practiceCount: 0,
+        nextReviewAt: null, reviewStage: 0, consecutiveCorrect: 0, reviewHistory: [], sourceImage: sourceImage, sourceName: c.file ? c.file.name : '' }));
+    }));
+  }).then(function () {
     if (c.url) URL.revokeObjectURL(c.url);
-    S.cap = freshCap(); S.nb = { subject: '全部', status: 'open' }; S.tab = 'notebook'; S.flash = '已保存 ' + picked.length + ' 道错题。可以点“练一练”出几道针对性的题。'; render(); window.scrollTo(0, 0);
+    S.cap = freshCap(); S.nb = { subject: '全部', status: 'open', cause: '全部', q: '', selected: {} }; S.tab = 'pending'; S.flash = '已保存 ' + picked.length + ' 道待核对错题。确认后才会进入复习队列。'; render(); window.scrollTo(0, 0);
   }).catch(function () { c.error = '保存没有成功，请再点一次。'; render(); });
 }
+
 function captureView() {
   var c = S.cap, kids = [];
   if (c.busy) return [busyBox('正在看题，一般需要 10 到 60 秒…', function () { c.ctl.abort(); })];
@@ -513,7 +588,7 @@ function captureView() {
         it.steps.length ? h('div', { class: 'stack' }, h('span', { class: 'muted small' }, '怎么给孩子讲'), h('ol', { class: 'steps' }, it.steps.map(function (s) { return h('li', null, s); }))) : null));
     });
     if (c.error) kids.push(h('p', { class: 'notice' }, c.error));
-    kids.push(h('button', { type: 'button', class: 'btn primary block', onclick: saveItems }, '保存到错题本'));
+    kids.push(h('button', { type: 'button', class: 'btn primary block', onclick: saveItems }, '保存到待核对'));
     kids.push(h('button', { type: 'button', class: 'btn block', onclick: function () { c.items = null; c.error = ''; render(); } }, '重新拍'));
     return kids;
   }
@@ -536,9 +611,60 @@ function captureView() {
   return kids;
 }
 
+/* ---------- 待核对与复习 ---------- */
+function pendingView() {
+  var list = myMistakes().filter(isPending), kids = [];
+  kids.push(h('section', { class: 'card' }, h('h2', null, '先确认，再进入复习'), h('p', { class: 'muted' }, 'AI 负责整理，家长确认题目、答案、错因和知识点。确认后会自动安排第 3 天复习。')));
+  if (!list.length) {
+    kids.push(h('section', { class: 'card' }, h('h2', null, '没有待核对错题'), h('p', { class: 'muted' }, '拍下今天的作业错题，AI 分析完成后会出现在这里。'), h('button', { type: 'button', class: 'btn primary block', onclick: function () { go('capture'); } }, '拍一张错题')));
+    return kids;
+  }
+  list.forEach(function (m, i) {
+    var prefix = 'pending-' + i + '-';
+    kids.push(h('article', { class: 'card' },
+      h('div', { class: 'row' }, tag(m.subject, SUBJ_CLASS[m.subject]), tag('待核对'), h('span', { class: 'muted small', style: 'margin-left:auto' }, fmtDate(m.pendingAt || m.createdAt))),
+      m.sourceImage ? h('img', { src: m.sourceImage, alt: '错题原图', style: 'width:100%;max-height:240px;object-fit:contain;border-radius:12px;background:var(--bg)' }) : null,
+      h('label', { class: 'field', for: prefix + 'q' }, '题目', h('textarea', { id: prefix + 'q', value: m.question, oninput: function (e) { m.question = e.target.value; } })),
+      h('label', { class: 'field', for: prefix + 'a' }, '孩子的答案', h('input', { id: prefix + 'a', value: m.childAnswer || '', oninput: function (e) { m.childAnswer = e.target.value; } })),
+      h('label', { class: 'field', for: prefix + 'c' }, '正确答案', h('input', { id: prefix + 'c', value: m.correctAnswer || '', oninput: function (e) { m.correctAnswer = e.target.value; } })),
+      h('div', { class: 'stack' }, h('span', { class: 'muted small' }, '错因'), h('div', { class: 'chips' }, Object.keys(CAUSE).map(function (k) { return chip(CAUSE[k], m.cause === k, function () { m.cause = k; render(); }); }))),
+      h('label', { class: 'field', for: prefix + 'n' }, '具体错在哪里', h('input', { id: prefix + 'n', value: m.causeNote || '', oninput: function (e) { m.causeNote = e.target.value; } })),
+      h('label', { class: 'field', for: prefix + 'k' }, '知识点', h('input', { id: prefix + 'k', value: m.knowledge || '', oninput: function (e) { m.knowledge = e.target.value; } })),
+      m.steps && m.steps.length ? h('details', null, h('summary', { style: 'cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--accent-text);font-weight:700;font-size:14px' }, '查看讲解步骤'), h('ol', { class: 'steps' }, m.steps.map(function (step) { return h('li', null, step); }))) : null,
+      h('div', { class: 'row' },
+        h('button', { type: 'button', class: 'btn primary grow', onclick: function () { confirmMistake(m); } }, '确认并安排复习'),
+        h('button', { type: 'button', class: 'btn danger', onclick: function () { removeMistake(m.id).catch(function () {}).then(render); } }, '删除'))));
+  });
+  return kids;
+}
+function confirmMistake(m) {
+  var now = Date.now();
+  patchMistake(m.id, { question: m.question, childAnswer: m.childAnswer || '', correctAnswer: m.correctAnswer || '', cause: m.cause, causeNote: m.causeNote || '', knowledge: m.knowledge || '未分类', steps: m.steps || [], status: 'active', mastered: false, confirmedAt: now, nextReviewAt: now + 3 * DAY, reviewStage: 0, consecutiveCorrect: 0, reviewHistory: [] }).then(function () {
+    Object.assign(m, { status: 'active', mastered: false, confirmedAt: now, nextReviewAt: now + 3 * DAY, reviewStage: 0, consecutiveCorrect: 0, reviewHistory: [] });
+    S.flash = '已确认，' + fmtDate(now + 3 * DAY) + '复习这道题。'; render();
+  });
+}
+function reviewView() {
+  var r = S.review, list = myMistakes().filter(function (m) { return isDue(m) && (r.subject === '全部' || m.subject === r.subject) && (!r.q || (m.question + ' ' + m.knowledge + ' ' + (CAUSE[m.cause] || '')).indexOf(r.q) >= 0); }), kids = [];
+  kids.push(h('div', { class: 'chips' }, ['全部'].concat(KIDS[S.child].subjects).map(function (s) { return chip(s, r.subject === s, function () { r.subject = s; render(); }); })));
+  kids.push(h('label', { class: 'field', for: 'review-search' }, '搜索题目、知识点或错因', h('input', { id: 'review-search', value: r.q, placeholder: '例如：分数、审题', oninput: function (e) { r.q = e.target.value; render(); } })));
+  if (!list.length) {
+    kids.push(h('section', { class: 'card' }, h('h2', null, '今天没有到期复习'), h('p', { class: 'muted' }, '待核对的题会在确认后安排复习。已经掌握的题会在错题库里保留复习记录。')));
+    return kids;
+  }
+  kids.push(h('section', { class: 'card' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, '今天复习 ' + list.length + ' 道'), h('button', { type: 'button', class: 'btn', onclick: function () { printWorksheet(list); } }, '打印这批题'))));
+  list.forEach(function (m) {
+    kids.push(h('article', { class: 'card' }, h('div', { class: 'row' }, tag(m.subject, SUBJ_CLASS[m.subject]), tag(CAUSE[m.cause] || '其他'), tag(dueText(m), 't-cn')), h('p', { class: 'big pre' }, m.question), h('p', { class: 'muted small' }, m.knowledge || '未分类', ' · 连续答对 ', m.consecutiveCorrect || 0, ' 次'), h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary grow', onclick: function () { startOriginalPractice(m, 'review'); } }, '重做原题'), h('button', { type: 'button', class: 'btn grow', disabled: !S.sample, onclick: function () { startPractice(m, 'review'); } }, '做针对练习'))));
+  });
+  return kids;
+}
+function startOriginalPractice(m, from) {
+  S.prac = { mode: 'original', mistake: m, from: from || 'review', show: false, mark: null, recorded: false, done: null };
+  S.tab = 'practice'; S.flash = ''; render(); window.scrollTo(0, 0);
+}
 /* ---------- 练习 ---------- */
 function startPractice(m, from) {
-  S.prac = { mode: 'ai', mistake: m, from: from || 'notebook', questions: null, busy: false, error: '', show: false, done: null, ctl: null };
+  S.prac = { mode: 'ai', mistake: m, from: from || 'notebook', questions: null, busy: false, error: '', show: false, done: null, recorded: false, ctl: null };
   S.tab = 'practice'; S.flash = ''; render(); window.scrollTo(0, 0); genPractice();
 }
 function genPractice() {
@@ -580,46 +706,41 @@ function practiceView() {
   if (p.mode === 'oral') {
     kids.push(h('div', { class: 'row' }, backBtn(p.from), h('span', { class: 'muted grow' }, kidName() + ' · 20 题，孩子在纸上写答案')));
     kids.push(h('div', { class: 'chips' }, ORAL[S.child].map(function (o) { return chip(o[0], p.level === o[1], function () { p.level = o[1]; p.questions = oralSet(o[1]); p.show = false; render(); }); })));
-    kids.push(h('section', { class: 'card' }, h('div', { class: 'oral' }, p.questions.map(function (q, i) {
-      return h('div', null, (i + 1) + '. ' + q.q, p.show ? h('span', { class: 'ans' }, q.a) : null);
-    }))));
-    kids.push(h('div', { class: 'row' },
-      h('button', { type: 'button', class: 'btn grow', onclick: function () { p.show = !p.show; render(); } }, p.show ? '隐藏答案' : '显示答案'),
-      h('button', { type: 'button', class: 'btn grow', onclick: function () { p.questions = oralSet(p.level); p.show = false; render(); window.scrollTo(0, 0); } }, '换一组')));
+    kids.push(h('section', { class: 'card' }, h('div', { class: 'oral' }, p.questions.map(function (q, i) { return h('div', null, (i + 1) + '. ' + q.q, p.show ? h('span', { class: 'ans' }, q.a) : null); }))));
+    kids.push(h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn grow', onclick: function () { p.show = !p.show; render(); } }, p.show ? '隐藏答案' : '显示答案'), h('button', { type: 'button', class: 'btn grow', onclick: function () { p.questions = oralSet(p.level); p.show = false; render(); window.scrollTo(0, 0); } }, '换一组')));
     return kids;
   }
   var m = p.mistake;
-  kids.push(h('div', { class: 'row' }, backBtn(p.from), h('div', { class: 'grow' }, h('div', { class: 'row' }, tag(m.subject, SUBJ_CLASS[m.subject]), h('strong', null, m.knowledge)), h('p', { class: 'muted small' }, '孩子在纸上做，做完由家长核对'))));
+  kids.push(h('div', { class: 'row' }, backBtn(p.from), h('div', { class: 'grow' }, h('div', { class: 'row' }, tag(m.subject, SUBJ_CLASS[m.subject]), h('strong', null, m.knowledge)), h('p', { class: 'muted small' }, p.mode === 'original' ? '孩子在纸上重做原题，完成后核对答案' : '孩子在纸上做针对练习，完成后核对答案'))));
+  if (p.mode === 'original') {
+    if (p.done) {
+      kids.push(h('section', { class: 'card' }, h('h2', null, p.done.mastered ? '这道题已经掌握' : p.done.ok ? '这次做对了' : '这次还需要继续复习'), h('p', { class: 'muted' }, p.done.mastered ? '连续 3 次复习做对，已经从今日任务移出。' : p.done.ok ? '下一次复习安排在 ' + fmtDate(m.nextReviewAt) + '。' : '下一次复习安排在 ' + fmtDate(m.nextReviewAt) + '。')));
+      kids.push(h('button', { type: 'button', class: 'btn primary block', onclick: function () { var to = p.from; S.prac = null; go(to); } }, '返回'));
+      return kids;
+    }
+    kids.push(h('section', { class: 'card' }, tag(dueText(m), 't-cn'), h('p', { class: 'q pre' }, m.question), h('p', { class: 'muted' }, '孩子完成后再显示答案，家长根据纸面结果记录。'), p.show ? h('div', { class: 'stack' }, h('p', { class: 'ans pre' }, '正确答案：' + (m.correctAnswer || '未填写')), h('p', { class: 'muted' }, m.causeNote || '复盘时回想第一次错在哪一步。')) : null));
+    kids.push(h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn grow', onclick: function () { p.show = true; render(); } }, p.show ? '答案已显示' : '显示答案并核对')));
+    if (p.show) kids.push(h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary grow', onclick: function () { if (p.recorded) return; p.recorded = true; reviewPatch(m, true, '1/1', 'original').then(function (patch) { p.done = { ok: true, mastered: patch.mastered }; render(); }); } }, '做对了'), h('button', { type: 'button', class: 'btn grow', onclick: function () { if (p.recorded) return; p.recorded = true; reviewPatch(m, false, '0/1', 'original').then(function () { p.done = { ok: false, mastered: false }; render(); }); } }, '做错了')));
+    return kids;
+  }
   if (p.busy) { kids.push(busyBox('正在出题，一般需要 10 到 40 秒…', function () { p.ctl.abort(); })); return kids; }
   if (p.error) { kids.push(h('p', { class: 'notice' }, p.error), h('button', { type: 'button', class: 'btn primary block', onclick: genPractice }, '再试一次')); return kids; }
   if (p.done) {
-    kids.push(h('section', { class: 'card' }, h('h2', null, p.done.all ? '全部做对了' : '对了 ' + p.done.right + ' 题，共 ' + p.done.total + ' 题'),
-      h('p', null, p.done.all ? '可以把这道错题标记为已掌握，之后它不会再出现在每天的练习里。' : '这道错题会留在错题本里，过两天再练一次。')));
-    if (p.done.all) kids.push(h('button', { type: 'button', class: 'btn primary block', onclick: function () {
-      patchMistake(m.id, { mastered: true, masteredAt: Date.now() }).catch(function () {}).then(function () { var to = p.from; S.prac = null; S.tab = to; S.flash = '已标记为掌握。'; render(); });
-    } }, '标记已掌握'));
-    kids.push(h('button', { type: 'button', class: 'btn block', onclick: function () { var to = p.from; S.prac = null; go(to); } }, p.done.all ? '先不标记' : '好的'));
+    kids.push(h('section', { class: 'card' }, h('h2', null, p.done.mastered ? '这道题已经掌握' : p.done.ok ? '这次练习全部做对了' : '这次练习还需要继续复习'), h('p', null, p.done.mastered ? '连续 3 次复习做对，已经从今日任务移出。' : '下一次复习安排在 ' + fmtDate(m.nextReviewAt) + '。')));
+    kids.push(h('button', { type: 'button', class: 'btn primary block', onclick: function () { var to = p.from; S.prac = null; go(to); } }, '返回'));
     return kids;
   }
   kids.push(h('section', { class: 'card' }, h('ul', { class: 'plain divide' }, p.questions.map(function (q, i) {
-    return h('li', { class: 'stack' },
-      h('div', { class: 'row' }, h('span', { class: 'muted small' }, '第 ' + (i + 1) + ' 题'), tag(q.type, q.type === '应用' ? 't-cn' : q.type === '同类' ? 't-math' : '')),
-      h('p', { class: 'q pre' }, q.q),
-      p.show ? h('p', { class: 'ans pre' }, '答案：' + q.a) : null,
-      p.show ? h('div', { class: 'row' },
-        h('button', { type: 'button', class: 'mark right', 'aria-pressed': q.mark === true ? 'true' : 'false', onclick: function () { q.mark = true; render(); } }, '做对了'),
-        h('button', { type: 'button', class: 'mark wrong', 'aria-pressed': q.mark === false ? 'true' : 'false', onclick: function () { q.mark = false; render(); } }, '做错了')) : null);
+    return h('li', { class: 'stack' }, h('div', { class: 'row' }, h('span', { class: 'muted small' }, '第 ' + (i + 1) + ' 题'), tag(q.type, q.type === '应用' ? 't-cn' : q.type === '同类' ? 't-math' : '')), h('p', { class: 'q pre' }, q.q), p.show ? h('p', { class: 'ans pre' }, '答案：' + q.a) : null, p.show ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'mark right', 'aria-pressed': q.mark === true ? 'true' : 'false', onclick: function () { q.mark = true; render(); } }, '做对了'), h('button', { type: 'button', class: 'mark wrong', 'aria-pressed': q.mark === false ? 'true' : 'false', onclick: function () { q.mark = false; render(); } }, '做错了')) : null);
   }))));
-  kids.push(h('div', { class: 'row' },
-    h('button', { type: 'button', class: 'btn grow', onclick: function () { p.show = !p.show; render(); } }, p.show ? '隐藏答案' : '显示答案并核对'),
-    h('button', { type: 'button', class: 'btn grow', onclick: genPractice }, '换一组题')));
+  kids.push(h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn grow', onclick: function () { p.show = !p.show; render(); } }, p.show ? '隐藏答案' : '显示答案并核对'), h('button', { type: 'button', class: 'btn grow', onclick: genPractice }, '换一组题')));
   if (p.show) {
     var marked = p.questions.filter(function (q) { return q.mark !== null; }).length;
     kids.push(h('button', { type: 'button', class: 'btn primary block', disabled: marked < p.questions.length, onclick: function () {
+      if (p.recorded) return;
       var right = p.questions.filter(function (q) { return q.mark === true; }).length, total = p.questions.length;
-      p.done = { right: right, total: total, all: right === total };
-      patchMistake(m.id, { practiceCount: (m.practiceCount || 0) + 1, lastPracticeAt: Date.now(), lastScore: right + '/' + total }).catch(function () {});
-      render(); window.scrollTo(0, 0);
+      p.recorded = true;
+      reviewPatch(m, right === total, right + '/' + total, 'generated').then(function (patch) { p.done = { right: right, total: total, ok: right === total, mastered: patch.mastered }; render(); window.scrollTo(0, 0); });
     } }, marked < p.questions.length ? '每道题都标记对错后才能记录' : '记录这次练习'));
   }
   return kids;
@@ -627,36 +748,26 @@ function practiceView() {
 
 /* ---------- 错题本 ---------- */
 function notebookView() {
-  var nb = S.nb, subs = ['全部'].concat(KIDS[S.child].subjects), kids = [];
-  var list = myMistakes().filter(function (m) { return (nb.subject === '全部' || m.subject === nb.subject) && (nb.status === 'open' ? !m.mastered : !!m.mastered); });
+  var nb = S.nb, subs = ['全部'].concat(KIDS[S.child].subjects), list = myMistakes().filter(function (m) {
+    return (nb.subject === '全部' || m.subject === nb.subject) && (nb.status === 'open' ? isActive(m) : nb.status === 'done' ? isMastered(m) : true) && (nb.cause === '全部' || m.cause === nb.cause) && (!nb.q || (m.question + ' ' + m.knowledge + ' ' + (CAUSE[m.cause] || '')).indexOf(nb.q) >= 0);
+  }), kids = [];
   kids.push(h('div', { class: 'chips' }, subs.map(function (s) { return chip(s, nb.subject === s, function () { nb.subject = s; render(); }); })));
-  kids.push(h('div', { class: 'seg' },
-    h('button', { type: 'button', 'aria-pressed': nb.status === 'open' ? 'true' : 'false', onclick: function () { nb.status = 'open'; render(); } }, '还没掌握'),
-    h('button', { type: 'button', 'aria-pressed': nb.status === 'done' ? 'true' : 'false', onclick: function () { nb.status = 'done'; render(); } }, '已掌握')));
+  kids.push(h('div', { class: 'seg' }, h('button', { type: 'button', 'aria-pressed': nb.status === 'open' ? 'true' : 'false', onclick: function () { nb.status = 'open'; render(); } }, '待掌握'), h('button', { type: 'button', 'aria-pressed': nb.status === 'done' ? 'true' : 'false', onclick: function () { nb.status = 'done'; render(); } }, '已掌握'), h('button', { type: 'button', 'aria-pressed': nb.status === 'all' ? 'true' : 'false', onclick: function () { nb.status = 'all'; render(); } }, '全部')));
+  kids.push(h('div', { class: 'row' }, h('label', { class: 'field grow', for: 'nb-search' }, '搜索题目或知识点', h('input', { id: 'nb-search', value: nb.q, placeholder: '例如：分数、乘法', oninput: function (e) { nb.q = e.target.value; render(); } })), h('label', { class: 'field', style: 'min-width:120px', for: 'nb-cause' }, '错因', h('select', { id: 'nb-cause', class: 'plain-input', onchange: function (e) { nb.cause = e.target.value; render(); } }, h('option', { value: '全部', selected: nb.cause === '全部' }, '全部错因'), Object.keys(CAUSE).map(function (k) { return h('option', { value: k, selected: nb.cause === k }, CAUSE[k]); })) )));
+  var selected = list.filter(function (m) { return nb.selected[m.id]; });
+  kids.push(h('section', { class: 'card' }, h('div', { class: 'row' }, h('strong', { class: 'grow' }, '共 ' + list.length + ' 道'), h('span', { class: 'muted small' }, selected.length ? '已选 ' + selected.length + ' 道' : '未选择')), h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary grow', disabled: !selected.length, onclick: function () { printWorksheet(selected); } }, '打印选中题'), h('button', { type: 'button', class: 'btn grow', disabled: !list.length, onclick: function () { list.forEach(function (m) { nb.selected[m.id] = true; }); render(); } }, '全选当前结果'), h('button', { type: 'button', class: 'btn', disabled: !selected.length, onclick: function () { nb.selected = {}; render(); } }, '清空选择'))));
   if (!list.length) {
-    kids.push(h('section', { class: 'card' }, h('h2', null, nb.status === 'open' ? '这里还没有错题' : '还没有标记为掌握的错题'),
-      h('p', { class: 'muted' }, nb.status === 'open' ? '用“拍错题”保存的错题会出现在这里。每条会显示科目、错因和对应的知识点。' : '练习全部做对后，可以把错题标记为已掌握。'),
-      nb.status === 'open' ? h('button', { type: 'button', class: 'btn primary block', onclick: function () { go('capture'); } }, '去拍错题') : null));
+    kids.push(h('section', { class: 'card' }, h('h2', null, nb.status === 'done' ? '还没有已掌握错题' : '还没有找到错题'), h('p', { class: 'muted' }, '可以从拍错题开始，确认后的题目会出现在这里。'), h('button', { type: 'button', class: 'btn primary block', onclick: function () { go('capture'); } }, '拍一张错题')));
     return kids;
   }
   list.forEach(function (m) {
     var del = S.confirmDel === m.id;
-    kids.push(h('article', { class: 'card' },
-      h('div', { class: 'row' }, tag(m.subject, SUBJ_CLASS[m.subject]), tag(CAUSE[m.cause] || '其他'), m.mastered ? tag('已掌握', 't-good') : null,
-        h('span', { class: 'muted small', style: 'margin-left:auto' }, fmtDate(m.createdAt))),
-      h('p', { class: 'big pre' }, m.question),
-      h('p', { class: 'muted pre' }, '孩子的答案：' + (m.childAnswer || '没有写') + '　正确答案：' + (m.correctAnswer || '未填')),
-      h('p', null, h('strong', null, m.knowledge), m.causeNote ? '：' + m.causeNote : ''),
-      m.steps && m.steps.length ? h('details', null, h('summary', { style: 'cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--accent-text);font-weight:700;font-size:14px' }, '怎么给孩子讲'),
-        h('ol', { class: 'steps' }, m.steps.map(function (s) { return h('li', null, s); }))) : null,
-      m.practiceCount ? h('p', { class: 'muted small' }, '已练 ' + m.practiceCount + ' 次' + (m.lastScore ? '，上次 ' + m.lastScore : '')) : null,
-      del ? h('div', { class: 'row' }, h('span', { class: 'grow' }, '删除后不能恢复。'),
-          h('button', { type: 'button', class: 'btn danger', onclick: function () { S.confirmDel = null; removeMistake(m.id).catch(function () {}).then(render); } }, '确认删除'),
-          h('button', { type: 'button', class: 'btn', onclick: function () { S.confirmDel = null; render(); } }, '取消'))
-        : h('div', { class: 'row' },
-          m.mastered ? null : h('button', { type: 'button', class: 'btn primary grow', disabled: !S.sample, onclick: function () { startPractice(m, 'notebook'); } }, '练一练'),
-          h('button', { type: 'button', class: 'btn grow', onclick: function () { patchMistake(m.id, m.mastered ? { mastered: false } : { mastered: true, masteredAt: Date.now() }).catch(function () {}).then(render); } }, m.mastered ? '改回没掌握' : '标记已掌握'),
-          h('button', { type: 'button', class: 'btn danger', onclick: function () { S.confirmDel = m.id; render(); } }, '删除'))));
+    kids.push(h('article', { class: 'card' }, h('div', { class: 'row' }, h('input', { type: 'checkbox', checked: !!nb.selected[m.id], style: 'width:22px;height:22px', 'aria-label': '选择这道错题', onchange: function (e) { nb.selected[m.id] = e.target.checked; render(); } }), tag(m.subject, SUBJ_CLASS[m.subject]), tag(CAUSE[m.cause] || '其他'), isMastered(m) ? tag('已掌握', 't-good') : tag(dueText(m), dueText(m) === '今天复习' ? 't-cn' : ''), h('span', { class: 'muted small', style: 'margin-left:auto' }, fmtDate(m.createdAt))),
+      h('p', { class: 'big pre' }, m.question), h('p', { class: 'muted pre' }, '孩子的答案：' + (m.childAnswer || '没有写') + '　正确答案：' + (m.correctAnswer || '未填')), h('p', null, h('strong', null, m.knowledge || '未分类'), m.causeNote ? '：' + m.causeNote : ''),
+      m.sourceImage ? h('details', null, h('summary', { style: 'cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--accent-text);font-weight:700;font-size:14px' }, '查看原题照片'), h('img', { src: m.sourceImage, alt: '错题原图', style: 'width:100%;max-height:300px;object-fit:contain;border-radius:12px;background:var(--bg)' })) : null,
+      m.steps && m.steps.length ? h('details', null, h('summary', { style: 'cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--accent-text);font-weight:700;font-size:14px' }, '怎么给孩子讲'), h('ol', { class: 'steps' }, m.steps.map(function (step) { return h('li', null, step); }))) : null,
+      h('p', { class: 'muted small' }, m.reviewHistory && m.reviewHistory.length ? '复习 ' + m.reviewHistory.length + ' 次 · 连续答对 ' + (m.consecutiveCorrect || 0) + ' 次 · ' + (m.nextReviewAt ? dueText(m) : '已掌握') : '还没有复习记录'),
+      del ? h('div', { class: 'row' }, h('span', { class: 'grow' }, '删除后不能恢复。'), h('button', { type: 'button', class: 'btn danger', onclick: function () { S.confirmDel = null; removeMistake(m.id).catch(function () {}).then(render); } }, '确认删除'), h('button', { type: 'button', class: 'btn', onclick: function () { S.confirmDel = null; render(); } }, '取消')) : h('div', { class: 'row' }, isActive(m) ? h('button', { type: 'button', class: 'btn primary grow', onclick: function () { startOriginalPractice(m, 'notebook'); } }, '重做原题') : null, isActive(m) && S.sample ? h('button', { type: 'button', class: 'btn grow', onclick: function () { startPractice(m, 'notebook'); } }, '针对练习') : null, h('button', { type: 'button', class: 'btn danger', onclick: function () { S.confirmDel = m.id; render(); } }, '删除'))));
   });
   return kids;
 }
@@ -786,9 +897,9 @@ function dictationView() {
 /* ---------- 周报 ---------- */
 function reportView() {
   var rep = S.rep, subs = ['全部'].concat(KIDS[S.child].subjects), since = Date.now() - 7 * 864e5, kids = [];
-  var all = myMistakes().filter(function (m) { return rep.subject === '全部' || m.subject === rep.subject; });
-  var wk = all.filter(function (m) { return (m.createdAt || 0) >= since; }), open = all.filter(function (m) { return !m.mastered; });
-  var done = all.filter(function (m) { return m.mastered && (m.masteredAt || 0) >= since; });
+  var all = myMistakes().filter(function (m) { return !isPending(m) && (rep.subject === '全部' || m.subject === rep.subject); });
+  var wk = all.filter(function (m) { return (m.createdAt || 0) >= since; }), open = all.filter(isActive);
+  var done = all.filter(function (m) { return isMastered(m) && (m.masteredAt || 0) >= since; });
   var ds = S.dictations.filter(function (d) { return d.child === S.child && (d.createdAt || 0) >= since && (rep.subject === '全部' || d.subject === rep.subject); });
   kids.push(h('div', { class: 'chips' }, subs.map(function (s) { return chip(s, rep.subject === s, function () { rep.subject = s; rep.text = ''; rep.error = ''; render(); }); })));
   kids.push(h('section', { class: 'card' }, h('p', { class: 'muted small' }, fmtDate(since) + ' 至 ' + fmtDate()),
@@ -810,7 +921,7 @@ function reportView() {
   } else {
     kids.push(h('section', { class: 'card' }, h('h2', null, '最弱的知识点'), h('ul', { class: 'plain' }, weak.map(function (g) {
       var top = Object.keys(g.causes).sort(function (a, b) { return g.causes[b] - g.causes[a]; })[0];
-      return h('li', { class: 'row nowrap' }, h('span', { class: 'grow' }, g.knowledge), tag(g.subject, SUBJ_CLASS[g.subject]), tag(CAUSE[top] || '其他'), h('span', { class: 'muted small', style: 'white-space:nowrap' }, '错 ' + g.n + ' 次'));
+      return h('li', { class: 'row nowrap' }, h('button', { type: 'button', class: 'link grow', style: 'text-align:left;font-weight:700', onclick: function () { S.nb.subject = g.subject; S.nb.q = g.knowledge; S.nb.status = 'all'; go('notebook'); } }, g.knowledge), tag(g.subject, SUBJ_CLASS[g.subject]), tag(CAUSE[top] || '其他'), h('span', { class: 'muted small', style: 'white-space:nowrap' }, '错 ' + g.n + ' 次'));
     }))));
     var order = ['concept', 'misread', 'careless', 'memory'].filter(function (k) { return causes[k]; });
     kids.push(h('section', { class: 'card' }, h('h2', null, '错因分布'),
@@ -844,9 +955,9 @@ function reportView() {
 }
 
 /* ---------- 总装 ---------- */
-var TITLES = { today: '今天的学习', capture: '拍错题', notebook: '错题本', dictation: '听写', report: '周报', practice: '练习' };
+var TITLES = { today: '今天的学习', pending: '待核对', review: '今日复习', capture: '拍错题', notebook: '错题库', dictation: '听写', report: '周报', practice: '练习' };
 function render() {
-  var view = S.tab === 'today' ? todayView() : S.tab === 'capture' ? captureView() : S.tab === 'notebook' ? notebookView()
+  var view = S.tab === 'today' ? todayView() : S.tab === 'pending' ? pendingView() : S.tab === 'review' ? reviewView() : S.tab === 'capture' ? captureView() : S.tab === 'notebook' ? notebookView()
     : S.tab === 'dictation' ? dictationView() : S.tab === 'report' ? reportView() : practiceView();
   var title = S.tab === 'practice' && S.prac && S.prac.mode === 'oral' ? '口算练习' : S.tab === 'practice' ? '针对练习' : TITLES[S.tab];
   var app = document.getElementById('app');
