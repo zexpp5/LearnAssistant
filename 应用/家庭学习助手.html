@@ -7,7 +7,7 @@
   --accent: #2456D6; --accent-ink: #FFFFFF; --accent-soft: #E8EEFB; --accent-text: #2456D6;
   --warm: #9A4A08; --warm-soft: #FDF0E1; --good: #1B7A4B; --good-soft: #E3F3EA;
   --neutral-soft: #EDF0F3; --neutral-text: #3F4A57; --bad: #B3261E;
-  --c1: #2456D6; --c2: #E08A2E; --c3: #8D9AAB; --c4: #1B7A4B;
+  --c1: #2456D6; --c2: #E08A2E; --c3: #8D9AAB; --c4: #1B7A4B; --c5: #A23D8C;
   --rail-bg: #2456D6; --rail-ink: #DCE6FF; --rail-on: #2456D6; --rail-on-bg: #FFFFFF; --shadow: rgba(22, 32, 43, .18); --shadow-soft: rgba(36, 86, 214, .08);
   --on-color: #FFFFFF; --hero-sub: #DCE6FF; --hero-deco: #3F6BE0; --hero-btn: #FFFFFF; --hero-btn-ink: #1C45B8; --star: #B85400; --star-bg: #FFE1A8;
   --blue: #2456D6; --blue-t: #2456D6; --blue-s: #E4ECFF; --rose: #C92F57; --rose-t: #B3264C; --rose-s: #FFE6EC;
@@ -21,7 +21,7 @@
   --accent: #3D6DE8; --accent-ink: #FFFFFF; --accent-soft: #1E2B47; --accent-text: #9DB8FF;
   --warm: #F0B27A; --warm-soft: #3A2A17; --good: #7AD3A2; --good-soft: #173527;
   --neutral-soft: #252F3B; --neutral-text: #C3CDD9; --bad: #FF8A80;
-  --c1: #6F97FF; --c2: #E8A04C; --c3: #6E7B8C; --c4: #5FC08D;
+  --c1: #6F97FF; --c2: #E8A04C; --c3: #6E7B8C; --c4: #5FC08D; --c5: #E07AC4;
   --rail-bg: #16224A; --rail-ink: #C9D7FF; --rail-on: #FFFFFF; --rail-on-bg: #2F62E6; --shadow: rgba(0, 0, 0, .5); --shadow-soft: rgba(0, 0, 0, .3);
   --on-color: #FFFFFF; --hero-sub: #DCE6FF; --hero-deco: #4A77EE; --hero-btn: #FFFFFF; --hero-btn-ink: #1C45B8; --star: #FFC766; --star-bg: #4A3610;
   --blue: #2F62E6; --blue-t: #9DB8FF; --blue-s: #1E2B47; --rose: #C92F57; --rose-t: #FF9DB5; --rose-s: #3D1A26;
@@ -32,7 +32,7 @@
   --accent: #3D6DE8; --accent-ink: #FFFFFF; --accent-soft: #1E2B47; --accent-text: #9DB8FF;
   --warm: #F0B27A; --warm-soft: #3A2A17; --good: #7AD3A2; --good-soft: #173527;
   --neutral-soft: #252F3B; --neutral-text: #C3CDD9; --bad: #FF8A80;
-  --c1: #6F97FF; --c2: #E8A04C; --c3: #6E7B8C; --c4: #5FC08D;
+  --c1: #6F97FF; --c2: #E8A04C; --c3: #6E7B8C; --c4: #5FC08D; --c5: #E07AC4;
   --rail-bg: #16224A; --rail-ink: #C9D7FF; --rail-on: #FFFFFF; --rail-on-bg: #2F62E6; --shadow: rgba(0, 0, 0, .5); --shadow-soft: rgba(0, 0, 0, .3);
   --on-color: #FFFFFF; --hero-sub: #DCE6FF; --hero-deco: #4A77EE; --hero-btn: #FFFFFF; --hero-btn-ink: #1C45B8; --star: #FFC766; --star-bg: #4A3610;
   --blue: #2F62E6; --blue-t: #9DB8FF; --blue-s: #1E2B47; --rose: #C92F57; --rose-t: #FF9DB5; --rose-s: #3D1A26;
@@ -189,8 +189,23 @@ select.plain-input { min-height:44px; }
 'use strict';
 
 var KIDS = { g3: { grade: '三年级', subjects: ['数学', '语文', '英语'] }, g1: { grade: '一年级', subjects: ['语文', '数学'] } };
-var CAUSE = { concept: '概念没懂', careless: '粗心', misread: '审题问题', memory: '记忆不牢' };
-var CAUSE_COLOR = { concept: 'var(--c1)', misread: 'var(--c2)', careless: 'var(--c3)', memory: 'var(--c4)' };
+var CAUSE = { concept: '概念没懂', misread: '审题问题', careless: '计算书写失误', memory: '记忆不牢', method: '思路卡壳' };
+var CAUSE_COLOR = { concept: 'var(--c1)', misread: 'var(--c2)', careless: 'var(--c3)', memory: 'var(--c4)', method: 'var(--c5)' };
+// “粗心”太笼统，每个大类下再分具体错因，复盘时才知道该练什么
+var CAUSE_SUB = {
+  concept: ['概念混淆', '规则或公式记混', '没学过或没听懂'],
+  misread: ['漏看条件', '看错问的是什么', '没读懂题意', '题目里有字不认识'],
+  careless: ['抄错数字或符号', '进位退位错', '口算算错', '漏写单位或答句', '字写错'],
+  memory: ['字词没记住', '形近字或同音字混了', '单词拼写', '口诀或公式没背熟'],
+  method: ['没有思路', '步骤不会', '不会画图分析']
+};
+var CAUSE_FIX = {
+  concept: '先用孩子听得懂的话把概念讲清楚，再做 2 到 3 道同类题。',
+  misread: '读题时先圈出条件和问题，说一遍“题目问的是什么”再动笔。',
+  careless: '做对应的口算或书写小练习，写完按步骤自己检查一遍。',
+  memory: '隔天再听写或默写一次，错的字词放进听写。',
+  method: '家长带着走一遍思路，画图或列步骤，再做一道类似题。'
+};
 var SUBJ_CLASS = { '数学': 't-math', '语文': 't-cn', '英语': 't-en' };
 var ORAL = { g1: [['10 以内加减', 'a10'], ['20 以内加减', 'a20']], g3: [['两位数加减', 'a100'], ['乘法口诀和除法', 'm9'], ['多位数乘一位数', 'mx']] };
 var ICONS = {
@@ -212,7 +227,7 @@ var S = {
   db: null, dbChecked: false, sample: null, sampleChecked: false, canImages: false, imgTypes: 'image/jpeg,image/png,image/webp', outside: false,
   mistakes: [], dictations: [], loaded: false, confirmDel: null,
   cap: null, prac: null, dict: null,
-  nb: { subject: '全部', status: 'open', cause: '全部', q: '', selected: {} },
+  nb: freshNb(),
   review: { subject: '全部', q: '' },
   rep: { subject: '全部', busy: false, text: '', error: '' }
 };
@@ -287,9 +302,16 @@ function normalizeMistake(m) {
     pendingAt: m.pendingAt || null,
     confirmedAt: m.confirmedAt || null,
     sourceImage: m.sourceImage || '',
-    sourceName: m.sourceName || ''
+    sourceName: m.sourceName || '',
+    causeSub: '',
+    errorStep: '',
+    childWords: '',
+    aiCause: m.cause || '',
+    aiCauseSub: ''
   }, m);
 }
+function causeLabel(m) { return (CAUSE[m.cause] || '其他') + (m.causeSub ? ' · ' + m.causeSub : ''); }
+function freshNb() { return { subject: '全部', status: 'open', cause: '全部', sub: '全部', q: '', selected: {} }; }
 function isPending(m) { return m.status === 'pending'; }
 function isMastered(m) { return m.mastered === true || m.status === 'mastered'; }
 function isActive(m) { return !isPending(m) && !isMastered(m); }
@@ -425,7 +447,7 @@ function switchChild(id) {
     if (S.prac && S.prac.ctl) S.prac.ctl.abort();
     if (S.cap && S.cap.ctl) S.cap.ctl.abort();
     S.child = id; lsSet('child', id); S.cap = freshCap(); S.dict = freshDict(); S.prac = null; S.flash = '';
-    S.nb = { subject: '全部', status: 'open', cause: '全部', q: '', selected: {} };
+    S.nb = freshNb();
     S.review = { subject: '全部', q: '' };
     S.rep = { subject: '全部', busy: false, text: '', error: '' };
     if (S.tab === 'practice') S.tab = 'today';
@@ -543,9 +565,13 @@ function todayView() {
 /* ---------- 拍错题 ---------- */
 function normItem(it) {
   it = it && typeof it === 'object' ? it : {};
-  return { include: true, question: str(it.question, 600), childAnswer: str(it.childAnswer, 200), correctAnswer: str(it.correctAnswer, 200),
+  var out = { include: true, question: str(it.question, 600), childAnswer: str(it.childAnswer, 200), correctAnswer: str(it.correctAnswer, 200),
     cause: CAUSE[it.cause] ? it.cause : 'concept', causeNote: str(it.causeNote, 120), knowledge: str(it.knowledge, 40),
+    causeSub: '', errorStep: str(it.errorStep, 80), childWords: '',
     steps: (Array.isArray(it.steps) ? it.steps : []).slice(0, 4).map(function (s) { return str(s, 160); }) };
+  out.causeSub = CAUSE_SUB[out.cause].indexOf(it.causeSub) >= 0 ? it.causeSub : '';
+  out.aiCause = out.cause; out.aiCauseSub = out.causeSub;
+  return out;
 }
 function analyze() {
   var c = S.cap, grade = KIDS[S.child].grade;
@@ -557,11 +583,13 @@ function analyze() {
     '对每道错题给出这些字段：\n' +
     'question：题目原文，看不清的部分用“□”表示，不要编造。\n' +
     'childAnswer：孩子写的答案。\ncorrectAnswer：正确答案。\n' +
-    'cause：错因，只能是 concept（概念没懂）、careless（粗心）、misread（审题问题）、memory（字词或单词记忆不牢）之一。\n' +
+    'cause：错因大类，只能是 concept（概念没懂）、misread（审题问题）、careless（计算书写失误）、memory（字词、单词、口诀记忆不牢）、method（思路卡壳，不知道怎么做）之一。\n' +
+    'causeSub：具体错因，必须从对应大类里选一个：' + Object.keys(CAUSE_SUB).map(function (k) { return k + '（' + CAUSE_SUB[k].join('、') + '）'; }).join('；') + '。\n' +
+    'errorStep：孩子第一次走错的那一步，用一句话写清楚，例如“个位 6×5=30，没有向十位进 3”。不要只写“粗心”。\n' +
     'causeNote：一句话说明孩子具体错在哪里，不超过 40 个字。\n' +
     'knowledge：对应的知识点名称，用' + grade + '课本里常见的说法，不超过 15 个字。\n' +
     'steps：给家长的讲解步骤，共 3 步，每步一句话。先用提问引导孩子自己想，不要直接说出答案。\n' +
-    '只回复一个 JSON 对象，格式是 {"items":[{"question":"","childAnswer":"","correctAnswer":"","cause":"concept","causeNote":"","knowledge":"","steps":["","",""]}],"note":""}。\n' +
+    '只回复一个 JSON 对象，格式是 {"items":[{"question":"","childAnswer":"","correctAnswer":"","cause":"concept","causeSub":"","errorStep":"","causeNote":"","knowledge":"","steps":["","",""]}],"note":""}。\n' +
     '如果照片不是作业、看不清，或者没有发现错题，items 用空数组，并在 note 里用一句话告诉家长原因。';
   var opts = { signal: c.ctl.signal, cache: false };
   if (c.file) opts.images = c.file;
@@ -578,14 +606,14 @@ function saveItems() {
     c.savedImage = !!sourceImage;
     return Promise.all(picked.map(function (it, i) {
       return addDoc('mistakes', 'mistakes', normalizeMistake({ child: S.child, subject: c.subject, question: it.question.trim(), childAnswer: it.childAnswer.trim(),
-        correctAnswer: it.correctAnswer.trim(), cause: it.cause, causeNote: it.causeNote.trim(), knowledge: it.knowledge.trim() || '未分类',
+        correctAnswer: it.correctAnswer.trim(), cause: it.cause, causeSub: it.causeSub || '', errorStep: str(it.errorStep, 80).trim(), childWords: str(it.childWords, 80).trim(), aiCause: it.aiCause || it.cause, aiCauseSub: it.aiCauseSub || '', causeNote: it.causeNote.trim(), knowledge: it.knowledge.trim() || '未分类',
         steps: it.steps, createdAt: now + i, status: 'pending', pendingAt: now + i, mastered: false, practiceCount: 0,
         nextReviewAt: null, reviewStage: 0, consecutiveCorrect: 0, reviewHistory: [], sourceImage: sourceImage, sourceName: c.file ? c.file.name : '' }));
     }));
   }).then(function () {
     var noImage = c.file && !c.savedImage;
     if (c.url) URL.revokeObjectURL(c.url);
-    S.cap = freshCap(); S.nb = { subject: '全部', status: 'open', cause: '全部', q: '', selected: {} }; S.tab = 'pending'; S.flash = '已保存 ' + picked.length + ' 道待核对错题。确认后才会进入复习队列。' + (noImage ? '原题照片没能保存，题目内容不受影响。' : ''); render(); window.scrollTo(0, 0);
+    S.cap = freshCap(); S.nb = freshNb(); S.tab = 'pending'; S.flash = '已保存 ' + picked.length + ' 道待核对错题。确认后才会进入复习队列。' + (noImage ? '原题照片没能保存，题目内容不受影响。' : ''); render(); window.scrollTo(0, 0);
   }).catch(function () { c.error = '保存没有成功，请再点一次。'; render(); });
 }
 
@@ -607,8 +635,7 @@ function captureView() {
         h('label', { class: 'field', for: p + 'q' }, '题目', h('textarea', { id: p + 'q', value: it.question, oninput: function (e) { it.question = e.target.value; } })),
         h('label', { class: 'field', for: p + 'a' }, '孩子的答案', h('input', { id: p + 'a', value: it.childAnswer, oninput: function (e) { it.childAnswer = e.target.value; } })),
         h('label', { class: 'field', for: p + 'c' }, '正确答案', h('input', { id: p + 'c', value: it.correctAnswer, oninput: function (e) { it.correctAnswer = e.target.value; } })),
-        h('div', { class: 'stack' }, h('span', { class: 'muted small' }, '错因'),
-          h('div', { class: 'chips' }, Object.keys(CAUSE).map(function (k) { return chip(CAUSE[k], it.cause === k, function () { it.cause = k; render(); }); }))),
+        causeEditor(it, p),
         h('label', { class: 'field', for: p + 'n' }, '具体错在哪里', h('input', { id: p + 'n', value: it.causeNote, oninput: function (e) { it.causeNote = e.target.value; } })),
         h('label', { class: 'field', for: p + 'k' }, '知识点', h('input', { id: p + 'k', value: it.knowledge, oninput: function (e) { it.knowledge = e.target.value; } })),
         it.steps.length ? h('div', { class: 'stack' }, h('span', { class: 'muted small' }, '怎么给孩子讲'), h('ol', { class: 'steps' }, it.steps.map(function (s) { return h('li', null, s); }))) : null));
@@ -637,6 +664,21 @@ function captureView() {
   return kids;
 }
 
+function causeEditor(o, p) {
+  var subs = CAUSE_SUB[o.cause] || [];
+  var aiDiff = o.aiCause && (o.aiCause !== o.cause || (o.aiCauseSub || '') !== (o.causeSub || ''));
+  return h('div', { class: 'stack' },
+    h('span', { class: 'muted small' }, '错因'),
+    h('div', { class: 'chips' }, Object.keys(CAUSE).map(function (k) { return chip(CAUSE[k], o.cause === k, function () { if (o.cause !== k) { o.cause = k; o.causeSub = ''; } render(); }); })),
+    h('span', { class: 'muted small' }, '具体是哪一种'),
+    h('div', { class: 'chips' }, subs.map(function (t) { return chip(t, o.causeSub === t, function () { o.causeSub = o.causeSub === t ? '' : t; render(); }); })),
+    o.cause === 'careless' && !o.causeSub ? h('p', { class: 'muted small' }, '“粗心”太笼统，选一个具体的，复盘时才知道该练什么。') : null,
+    aiDiff ? h('p', { class: 'muted small' }, 'AI 原来的判断：' + causeLabel({ cause: o.aiCause, causeSub: o.aiCauseSub })) : null,
+    h('label', { class: 'field', for: p + 'step' }, '第一次走错的那一步', h('input', { id: p + 'step', value: o.errorStep || '', placeholder: '例如：个位 6×5=30，没有向十位进 3', oninput: function (e) { o.errorStep = e.target.value; } })),
+    h('label', { class: 'field', for: p + 'words' }, '孩子自己说的原因（可以不填）', h('input', { id: p + 'words', value: o.childWords || '', placeholder: '让孩子用自己的话说，例如：我以为是加法', oninput: function (e) { o.childWords = e.target.value; } })),
+    h('p', { class: 'muted small' }, '怎么补：' + CAUSE_FIX[o.cause]));
+}
+
 /* ---------- 待核对与复习 ---------- */
 function pendingView() {
   var list = myMistakes().filter(isPending), kids = [];
@@ -653,7 +695,7 @@ function pendingView() {
       h('label', { class: 'field', for: prefix + 'q' }, '题目', h('textarea', { id: prefix + 'q', value: m.question, oninput: function (e) { m.question = e.target.value; } })),
       h('label', { class: 'field', for: prefix + 'a' }, '孩子的答案', h('input', { id: prefix + 'a', value: m.childAnswer || '', oninput: function (e) { m.childAnswer = e.target.value; } })),
       h('label', { class: 'field', for: prefix + 'c' }, '正确答案', h('input', { id: prefix + 'c', value: m.correctAnswer || '', oninput: function (e) { m.correctAnswer = e.target.value; } })),
-      h('div', { class: 'stack' }, h('span', { class: 'muted small' }, '错因'), h('div', { class: 'chips' }, Object.keys(CAUSE).map(function (k) { return chip(CAUSE[k], m.cause === k, function () { m.cause = k; render(); }); }))),
+      causeEditor(m, prefix),
       h('label', { class: 'field', for: prefix + 'n' }, '具体错在哪里', h('input', { id: prefix + 'n', value: m.causeNote || '', oninput: function (e) { m.causeNote = e.target.value; } })),
       h('label', { class: 'field', for: prefix + 'k' }, '知识点', h('input', { id: prefix + 'k', value: m.knowledge || '', oninput: function (e) { m.knowledge = e.target.value; } })),
       m.steps && m.steps.length ? h('details', null, h('summary', { style: 'cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--accent-text);font-weight:700;font-size:14px' }, '查看讲解步骤'), h('ol', { class: 'steps' }, m.steps.map(function (step) { return h('li', null, step); }))) : null,
@@ -665,7 +707,7 @@ function pendingView() {
 }
 function confirmMistake(m) {
   var now = Date.now();
-  patchMistake(m.id, { question: m.question, childAnswer: m.childAnswer || '', correctAnswer: m.correctAnswer || '', cause: m.cause, causeNote: m.causeNote || '', knowledge: m.knowledge || '未分类', steps: m.steps || [], status: 'active', mastered: false, confirmedAt: now, nextReviewAt: now + 3 * DAY, reviewStage: 0, consecutiveCorrect: 0, reviewHistory: [] }).then(function () {
+  patchMistake(m.id, { question: m.question, childAnswer: m.childAnswer || '', correctAnswer: m.correctAnswer || '', cause: m.cause, causeSub: m.causeSub || '', errorStep: str(m.errorStep, 80).trim(), childWords: str(m.childWords, 80).trim(), causeNote: m.causeNote || '', knowledge: m.knowledge || '未分类', steps: m.steps || [], status: 'active', mastered: false, confirmedAt: now, nextReviewAt: now + 3 * DAY, reviewStage: 0, consecutiveCorrect: 0, reviewHistory: [] }).then(function () {
     Object.assign(m, { status: 'active', mastered: false, confirmedAt: now, nextReviewAt: now + 3 * DAY, reviewStage: 0, consecutiveCorrect: 0, reviewHistory: [] });
     S.flash = '已确认，' + fmtDate(now + 3 * DAY) + '复习这道题。'; render();
   });
@@ -680,7 +722,7 @@ function reviewView() {
   }
   kids.push(h('section', { class: 'card' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, '今天复习 ' + list.length + ' 道'), h('button', { type: 'button', class: 'btn', onclick: function () { printWorksheet(list); } }, '打印这批题'))));
   list.forEach(function (m) {
-    kids.push(h('article', { class: 'card' }, h('div', { class: 'row' }, tag(m.subject, SUBJ_CLASS[m.subject]), tag(CAUSE[m.cause] || '其他'), tag(dueText(m), 't-cn')), h('p', { class: 'big pre' }, m.question), h('p', { class: 'muted small' }, m.knowledge || '未分类', ' · 连续答对 ', m.consecutiveCorrect || 0, ' 次'), h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary grow', onclick: function () { startOriginalPractice(m, 'review'); } }, '重做原题'), h('button', { type: 'button', class: 'btn grow', disabled: !S.sample, onclick: function () { startPractice(m, 'review'); } }, '做针对练习'))));
+    kids.push(h('article', { class: 'card' }, h('div', { class: 'row' }, tag(m.subject, SUBJ_CLASS[m.subject]), tag(causeLabel(m)), tag(dueText(m), 't-cn')), h('p', { class: 'big pre' }, m.question), h('p', { class: 'muted small' }, m.knowledge || '未分类', ' · 连续答对 ', m.consecutiveCorrect || 0, ' 次'), h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary grow', onclick: function () { startOriginalPractice(m, 'review'); } }, '重做原题'), h('button', { type: 'button', class: 'btn grow', disabled: !S.sample, onclick: function () { startPractice(m, 'review'); } }, '做针对练习'))));
   });
   return kids;
 }
@@ -690,14 +732,15 @@ function startOriginalPractice(m, from) {
 }
 /* ---------- 练习 ---------- */
 function startPractice(m, from) {
-  S.prac = { mode: 'ai', mistake: m, from: from || 'notebook', questions: null, busy: false, error: '', show: false, done: null, recorded: false, ctl: null };
+  S.prac = { mode: 'ai', mistake: m, from: from || 'notebook', questions: null, busy: true, error: '', show: false, done: null, recorded: false, ctl: null };
   S.tab = 'practice'; S.flash = ''; render(); window.scrollTo(0, 0); genPractice();
 }
 function genPractice() {
   var p = S.prac, m = p.mistake, grade = KIDS[S.child].grade;
   p.busy = true; p.error = ''; p.questions = null; p.done = null; p.show = false; p.ctl = new AbortController(); render();
   var prompt = '你是小学' + grade + m.subject + '老师。孩子做错了一道题：\n题目：' + str(m.question, 600) + '\n孩子的答案：' + str(m.childAnswer, 200) +
-    '\n正确答案：' + str(m.correctAnswer, 200) + '\n错因：' + (CAUSE[m.cause] || '') + '。' + str(m.causeNote, 120) + '\n知识点：' + str(m.knowledge, 40) + '\n' +
+    '\n正确答案：' + str(m.correctAnswer, 200) + '\n错因：' + causeLabel(m) + '。' + str(m.causeNote, 120) + (m.errorStep ? '\n第一次走错的一步：' + str(m.errorStep, 80) : '') + '\n知识点：' + str(m.knowledge, 40) + '\n' +
+    '练习要针对这个错因：' + (CAUSE_FIX[m.cause] || '') + '\n' +
     '请出 5 道练习题帮孩子巩固。前 3 道是同类题，由易到难；第 4 道是应用题或生活情境题；第 5 道是对比题，考容易和这个知识点混淆的情况。\n' +
     '要求：难度符合' + grade + '水平；孩子能在纸上作答；不出需要看图的题；每道题都有明确的标准答案；不要照搬课本原题。\n' +
     '只回复一个 JSON 对象，格式是 {"questions":[{"type":"同类","q":"题目","a":"答案"}]}，type 只能是 同类、应用、对比。';
@@ -775,11 +818,12 @@ function practiceView() {
 /* ---------- 错题本 ---------- */
 function notebookView() {
   var nb = S.nb, subs = ['全部'].concat(KIDS[S.child].subjects), list = myMistakes().filter(function (m) {
-    return (nb.subject === '全部' || m.subject === nb.subject) && (nb.status === 'open' ? isActive(m) : nb.status === 'done' ? isMastered(m) : true) && (nb.cause === '全部' || m.cause === nb.cause) && (!nb.q || (m.question + ' ' + m.knowledge + ' ' + (CAUSE[m.cause] || '')).indexOf(nb.q) >= 0);
+    return (nb.subject === '全部' || m.subject === nb.subject) && (nb.status === 'open' ? isActive(m) : nb.status === 'done' ? isMastered(m) : true) && (nb.cause === '全部' || m.cause === nb.cause) && (nb.sub === '全部' || m.causeSub === nb.sub) && (!nb.q || (m.question + ' ' + m.knowledge + ' ' + causeLabel(m) + ' ' + (m.errorStep || '')).indexOf(nb.q) >= 0);
   }), kids = [];
   kids.push(h('div', { class: 'chips' }, subs.map(function (s) { return chip(s, nb.subject === s, function () { nb.subject = s; render(); }); })));
   kids.push(h('div', { class: 'seg' }, h('button', { type: 'button', 'aria-pressed': nb.status === 'open' ? 'true' : 'false', onclick: function () { nb.status = 'open'; render(); } }, '待掌握'), h('button', { type: 'button', 'aria-pressed': nb.status === 'done' ? 'true' : 'false', onclick: function () { nb.status = 'done'; render(); } }, '已掌握'), h('button', { type: 'button', 'aria-pressed': nb.status === 'all' ? 'true' : 'false', onclick: function () { nb.status = 'all'; render(); } }, '全部')));
-  kids.push(h('div', { class: 'row' }, h('label', { class: 'field grow', for: 'nb-search' }, '搜索题目或知识点', h('input', { id: 'nb-search', value: nb.q, placeholder: '例如：分数、乘法', oninput: function (e) { nb.q = e.target.value; render(); } })), h('label', { class: 'field', style: 'min-width:120px', for: 'nb-cause' }, '错因', h('select', { id: 'nb-cause', class: 'plain-input', onchange: function (e) { nb.cause = e.target.value; render(); } }, h('option', { value: '全部', selected: nb.cause === '全部' }, '全部错因'), Object.keys(CAUSE).map(function (k) { return h('option', { value: k, selected: nb.cause === k }, CAUSE[k]); })) )));
+  kids.push(h('div', { class: 'row' }, h('label', { class: 'field grow', for: 'nb-search' }, '搜索题目或知识点', h('input', { id: 'nb-search', value: nb.q, placeholder: '例如：分数、乘法', oninput: function (e) { nb.q = e.target.value; render(); } })), h('label', { class: 'field', style: 'min-width:120px', for: 'nb-cause' }, '错因', h('select', { id: 'nb-cause', class: 'plain-input', onchange: function (e) { nb.cause = e.target.value; nb.sub = '全部'; render(); } }, h('option', { value: '全部', selected: nb.cause === '全部' }, '全部错因'), Object.keys(CAUSE).map(function (k) { return h('option', { value: k, selected: nb.cause === k }, CAUSE[k]); })) ),
+    CAUSE_SUB[nb.cause] ? h('label', { class: 'field', style: 'min-width:140px', for: 'nb-sub' }, '具体错因', h('select', { id: 'nb-sub', class: 'plain-input', onchange: function (e) { nb.sub = e.target.value; render(); } }, h('option', { value: '全部', selected: nb.sub === '全部' }, '全部'), CAUSE_SUB[nb.cause].map(function (t) { return h('option', { value: t, selected: nb.sub === t }, t); }))) : null));
   var selected = list.filter(function (m) { return nb.selected[m.id]; });
   kids.push(h('section', { class: 'card' }, h('div', { class: 'row' }, h('strong', { class: 'grow' }, '共 ' + list.length + ' 道'), h('span', { class: 'muted small' }, selected.length ? '已选 ' + selected.length + ' 道' : '未选择')), h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary grow', disabled: !selected.length, onclick: function () { printWorksheet(selected); } }, '打印选中题'), h('button', { type: 'button', class: 'btn grow', disabled: !list.length, onclick: function () { list.forEach(function (m) { nb.selected[m.id] = true; }); render(); } }, '全选当前结果'), h('button', { type: 'button', class: 'btn', disabled: !selected.length, onclick: function () { nb.selected = {}; render(); } }, '清空选择'))));
   if (!list.length) {
@@ -788,8 +832,11 @@ function notebookView() {
   }
   list.forEach(function (m) {
     var del = S.confirmDel === m.id;
-    kids.push(h('article', { class: 'card' }, h('div', { class: 'row' }, h('input', { type: 'checkbox', checked: !!nb.selected[m.id], style: 'width:22px;height:22px', 'aria-label': '选择这道错题', onchange: function (e) { nb.selected[m.id] = e.target.checked; render(); } }), tag(m.subject, SUBJ_CLASS[m.subject]), tag(CAUSE[m.cause] || '其他'), isMastered(m) ? tag('已掌握', 't-good') : tag(dueText(m), dueText(m) === '今天复习' ? 't-cn' : ''), h('span', { class: 'muted small', style: 'margin-left:auto' }, fmtDate(m.createdAt))),
+    kids.push(h('article', { class: 'card' }, h('div', { class: 'row' }, h('input', { type: 'checkbox', checked: !!nb.selected[m.id], style: 'width:22px;height:22px', 'aria-label': '选择这道错题', onchange: function (e) { nb.selected[m.id] = e.target.checked; render(); } }), tag(m.subject, SUBJ_CLASS[m.subject]), tag(causeLabel(m)), isMastered(m) ? tag('已掌握', 't-good') : tag(dueText(m), dueText(m) === '今天复习' ? 't-cn' : ''), h('span', { class: 'muted small', style: 'margin-left:auto' }, fmtDate(m.createdAt))),
       h('p', { class: 'big pre' }, m.question), h('p', { class: 'muted pre' }, '孩子的答案：' + (m.childAnswer || '没有写') + '　正确答案：' + (m.correctAnswer || '未填')), h('p', null, h('strong', null, m.knowledge || '未分类'), m.causeNote ? '：' + m.causeNote : ''),
+      m.errorStep ? h('p', { class: 'muted small' }, '第一次走错的一步：' + m.errorStep) : null,
+      m.childWords ? h('p', { class: 'muted small' }, '孩子说：' + m.childWords) : null,
+      CAUSE_FIX[m.cause] ? h('p', { class: 'muted small' }, '怎么补：' + CAUSE_FIX[m.cause]) : null,
       m.sourceImage ? h('details', null, h('summary', { style: 'cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--accent-text);font-weight:700;font-size:14px' }, '查看原题照片'), h('img', { src: m.sourceImage, alt: '错题原图', style: 'width:100%;max-height:300px;object-fit:contain;border-radius:12px;background:var(--bg)' })) : null,
       m.steps && m.steps.length ? h('details', null, h('summary', { style: 'cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--accent-text);font-weight:700;font-size:14px' }, '怎么给孩子讲'), h('ol', { class: 'steps' }, m.steps.map(function (step) { return h('li', null, step); }))) : null,
       h('p', { class: 'muted small' }, m.reviewHistory && m.reviewHistory.length ? '复习 ' + m.reviewHistory.length + ' 次 · 连续答对 ' + (m.consecutiveCorrect || 0) + ' 次 · ' + (m.nextReviewAt ? dueText(m) : '已掌握') : '还没有复习记录'),
@@ -934,11 +981,12 @@ function reportView() {
       h('div', null, h('span', { class: 'stat' }, done.length), h('span', { class: 'muted small' }, '新掌握')),
       h('div', null, h('span', { class: 'stat' }, ds.length), h('span', { class: 'muted small' }, '听写次数')))));
 
-  var groups = {}, causes = {};
+  var groups = {}, causes = {}, subCount = {};
   open.forEach(function (m) {
     var key = m.subject + '|' + (m.knowledge || '未分类');
     var g = groups[key] || (groups[key] = { subject: m.subject, knowledge: m.knowledge || '未分类', n: 0, causes: {} });
     g.n++; g.causes[m.cause] = (g.causes[m.cause] || 0) + 1; causes[m.cause] = (causes[m.cause] || 0) + 1;
+    if (m.causeSub) { var sk = m.cause + '|' + m.causeSub; subCount[sk] = subCount[sk] || { cause: m.cause, sub: m.causeSub, n: 0 }; subCount[sk].n++; }
   });
   var weak = Object.keys(groups).map(function (k) { return groups[k]; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 5);
   if (!weak.length) {
@@ -949,11 +997,17 @@ function reportView() {
       var top = Object.keys(g.causes).sort(function (a, b) { return g.causes[b] - g.causes[a]; })[0];
       return h('li', { class: 'row nowrap' }, h('button', { type: 'button', class: 'link grow', style: 'text-align:left;font-weight:700', onclick: function () { S.nb.subject = g.subject; S.nb.q = g.knowledge; S.nb.status = 'all'; go('notebook'); } }, g.knowledge), tag(g.subject, SUBJ_CLASS[g.subject]), tag(CAUSE[top] || '其他'), h('span', { class: 'muted small', style: 'white-space:nowrap' }, '错 ' + g.n + ' 次'));
     }))));
-    var order = ['concept', 'misread', 'careless', 'memory'].filter(function (k) { return causes[k]; });
+    var order = Object.keys(CAUSE).filter(function (k) { return causes[k]; });
+    var toNb = function (cause, sub) { S.nb = freshNb(); S.nb.subject = rep.subject; S.nb.cause = cause; S.nb.sub = sub || '全部'; go('notebook'); };
     kids.push(h('section', { class: 'card' }, h('h2', null, '错因分布'),
       h('div', { class: 'dist', role: 'img', 'aria-label': order.map(function (k) { return CAUSE[k] + ' ' + causes[k] + ' 道'; }).join('，') },
         order.map(function (k) { return h('div', { style: 'flex:' + causes[k] + ';background:' + CAUSE_COLOR[k] }); })),
-      h('div', { class: 'legend' }, order.map(function (k) { return h('span', null, h('i', { style: 'background:' + CAUSE_COLOR[k] }), CAUSE[k] + ' ' + causes[k]); }))));
+      h('div', { class: 'legend' }, order.map(function (k) { return h('button', { type: 'button', class: 'link', onclick: function () { toNb(k); } }, h('i', { style: 'background:' + CAUSE_COLOR[k] }), CAUSE[k] + ' ' + causes[k]); }))));
+    var topSubs = Object.keys(subCount).map(function (k) { return subCount[k]; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 5);
+    if (topSubs.length) kids.push(h('section', { class: 'card' }, h('h2', null, '最常犯的具体错误'), h('ul', { class: 'plain' }, topSubs.map(function (t) {
+      return h('li', { class: 'stack' }, h('div', { class: 'row nowrap' }, h('button', { type: 'button', class: 'link grow', style: 'text-align:left;font-weight:700', onclick: function () { toNb(t.cause, t.sub); } }, t.sub), tag(CAUSE[t.cause]), h('span', { class: 'muted small', style: 'white-space:nowrap' }, t.n + ' 道')),
+        h('p', { class: 'muted small' }, '怎么补：' + CAUSE_FIX[t.cause]));
+    }))));
   }
   var wrongWords = []; ds.forEach(function (d) { (d.wrong || []).forEach(function (w) { if (wrongWords.indexOf(w) < 0) wrongWords.push(w); }); });
   if (ds.length) kids.push(h('section', { class: 'card' }, h('h2', null, '听写'), h('p', null, wrongWords.length ? '这周写错过的：' + wrongWords.slice(0, 30).join('、') : '这周的听写全部写对了。')));
